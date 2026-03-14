@@ -1,6 +1,10 @@
 import { startTransition, useEffect, useMemo, useState } from 'react'
 
-import { selectSelectedTrack, useOpsStore } from '../data/store'
+import {
+  selectActiveEarthVideoAnchor,
+  selectSelectedTrack,
+  useOpsStore,
+} from '../data/store'
 import { routePromptToIntent } from '../generators/mockPromptRouter'
 import {
   APP_TITLE,
@@ -18,6 +22,10 @@ export function App() {
   const opsState = useOpsStore()
   const { tick, layoutIntent, setLayoutIntent, activeFilter, timelineWindow } = opsState
   const selectedTrack = useMemo(() => selectSelectedTrack(opsState), [opsState])
+  const activeEarthVideoAnchor = useMemo(
+    () => selectActiveEarthVideoAnchor(opsState),
+    [opsState],
+  )
   const [prompt, setPrompt] = useState('regional surveillance')
   const [xrClarityMode, setXrClarityMode] = useState<XRClarityMode>('high-clarity')
   const xrSupported = typeof navigator !== 'undefined' && 'xr' in navigator
@@ -48,18 +56,18 @@ export function App() {
 
       <div className="app-hud">
         <div className="hud-card hud-brand">
-          <div className="eyebrow">Quest-first immersive intelligence prototype</div>
+          <div className="eyebrow">PC-hosted immersive intelligence prototype</div>
           <h1>{APP_TITLE}</h1>
           <p>
-            Regional surveillance console with a central ops table, coordinated panels,
-            live synthetic feeds, and a constrained prompt-to-layout path.
+            Globe-led operations console with contextual earth video anchors, coordinated
+            panels, synthetic live feeds, and a PCVR-first WebXR runtime path.
           </p>
         </div>
 
         <div className="hud-card hud-status">
           <div className="eyebrow">Active focus</div>
-          <strong>{selectedTrack.callsign}</strong>
-          <span>{selectedTrack.label}</span>
+          <strong>{activeEarthVideoAnchor?.city ?? selectedTrack.callsign}</strong>
+          <span>{activeEarthVideoAnchor?.region ?? selectedTrack.label}</span>
           <div className="status-inline">
             <span>Filter {activeFilter}</span>
             <span>Window {timelineWindow}</span>
@@ -85,7 +93,7 @@ export function App() {
             <input
               value={prompt}
               onChange={(event) => setPrompt(event.target.value)}
-              placeholder="Try: air picture"
+              placeholder="Try: regional surveillance"
             />
           </label>
           <button type="button" className="primary-button" onClick={applyPromptLayout}>
@@ -94,8 +102,11 @@ export function App() {
         </div>
 
         <div className="hud-card hud-actions">
-          <div className="eyebrow">Quest test path</div>
-          <p>`adb reverse tcp:5173 tcp:5173` then open `http://localhost:5173` in Quest Browser.</p>
+          <div className="eyebrow">PCVR test path</div>
+          <p>
+            Open this app on the Windows PC browser attached to your PCVR runtime, then
+            enter XR and view it through Quest Link, Steam Link, or Virtual Desktop.
+          </p>
           <div className="eyebrow secondary-eyebrow">XR clarity</div>
           <div className="chip-row">
             {XR_CLARITY_PROFILES.map((profile) => (
@@ -110,8 +121,9 @@ export function App() {
             ))}
           </div>
           <p className="support-copy">
-            {xrClarityProfile.description} If you switch this while already in VR, exit and
-            re-enter once so the new render scale takes effect.
+            {xrClarityProfile.description} This branch now assumes PC-hosted WebXR first,
+            so clarity presets are for browser-side render scaling before Quest displays
+            the streamed frame.
           </p>
           <button
             type="button"

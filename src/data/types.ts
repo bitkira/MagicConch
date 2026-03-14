@@ -7,6 +7,8 @@ export type TrackStatus = 'nominal' | 'investigate' | 'priority'
 export type AlertSeverity = 'info' | 'warning' | 'critical'
 export type AgentState = 'monitoring' | 'modeling' | 'queued'
 export type RecommendationPriority = 'low' | 'medium' | 'high'
+export type EarthVideoSourceType = 'youtube' | 'hls' | 'webcam' | 'mock'
+export type GlobeVector3 = [number, number, number]
 
 export interface MapPosition {
   x: number
@@ -87,6 +89,22 @@ export interface Recommendation {
   acknowledged: boolean
 }
 
+export interface EarthVideoAnchor {
+  id: string
+  label: string
+  region: string
+  city?: string
+  country?: string
+  lat: number
+  lon: number
+  radiusKm?: number
+  sourceType: EarthVideoSourceType
+  sourceUrl: string
+  fallbackUrl?: string
+  tags: string[]
+  priority: number
+}
+
 export interface SummaryMetric {
   id: string
   label: string
@@ -101,6 +119,7 @@ export interface SeedState {
   alerts: Alert[]
   agents: Agent[]
   recommendations: Recommendation[]
+  earthVideoAnchors: EarthVideoAnchor[]
 }
 
 export type PanelVector3 = [number, number, number]
@@ -111,6 +130,16 @@ export interface PanelPlacement {
   scale: number
 }
 
+export interface GlobeFocusSignal {
+  point?: GlobeVector3
+  candidateAnchorId?: string
+  candidateAnchorIds: string[]
+}
+
+export interface EarthVideoActivationOptions {
+  syncSelected?: boolean
+}
+
 export interface OpsState extends SeedState {
   layoutIntent: LayoutIntent
   liveTick: number
@@ -118,6 +147,10 @@ export interface OpsState extends SeedState {
   timelineWindow: TimelineWindow
   selectedTrackId: string
   selectedRegionId: string
+  selectedEarthVideoAnchorId?: string
+  activeEarthVideoAnchorId?: string
+  globeFocus: GlobeFocusSignal
+  contextualVideoPinned: boolean
   selectedPanelId?: string
   panelZones: Partial<Record<string, PanelZone>>
   panelPlacements: Partial<Record<string, PanelPlacement>>
@@ -125,6 +158,13 @@ export interface OpsState extends SeedState {
   setLayoutIntent: (intent: LayoutIntent) => void
   selectTrack: (trackId: string) => void
   selectRegion: (regionId: string) => void
+  selectEarthVideoAnchor: (anchorId?: string) => void
+  activateEarthVideoAnchor: (
+    anchorId?: string,
+    options?: EarthVideoActivationOptions,
+  ) => void
+  setGlobeFocus: (focus: GlobeFocusSignal) => void
+  setContextualVideoPinned: (pinned: boolean) => void
   setSelectedPanel: (panelId?: string) => void
   setFilter: (filter: FilterMode) => void
   cycleFilter: () => void

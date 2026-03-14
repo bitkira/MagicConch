@@ -1,4 +1,5 @@
 export * from './AlertFeedPanel'
+export * from './ContextualVideoPanel'
 export * from './EntityDetailPanel'
 export * from './MetricStrip'
 export * from './RecommendationPanel'

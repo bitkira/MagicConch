@@ -1,6 +1,8 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import {
+  selectActiveEarthVideoAnchor,
+  selectEarthVideoAnchorRegistry,
   selectSelectedRecommendations,
   selectSelectedTrack,
   selectSummaryMetrics,
@@ -14,15 +16,18 @@ import { buildLayoutSpec } from '../generators/layoutEngine'
 import { TIMELINE_WINDOWS } from '../lib/constants'
 import { DockablePanelFrame, type PanelAction } from '../ui/frames/DockablePanelFrame'
 import { AlertFeedPanel } from '../ui/panels/AlertFeedPanel'
+import { ContextualVideoPanel } from '../ui/panels/ContextualVideoPanel'
 import { EntityDetailPanel } from '../ui/panels/EntityDetailPanel'
 import { MetricStrip } from '../ui/panels/MetricStrip'
 import { RecommendationPanel } from '../ui/panels/RecommendationPanel'
 import { SystemStatusBar } from '../ui/panels/SystemStatusBar'
 import { TimelinePanel } from '../ui/panels/TimelinePanel'
 import { TrackListPanel } from '../ui/panels/TrackListPanel'
+import { resolveAnchorRegionId, resolveAnchorTrackId } from './contextualAnchorSync'
 import { DebugBeacon } from './DebugBeacon'
 import { EnvironmentShell } from './EnvironmentShell'
-import { OpsTable } from './OpsTable'
+import { OpsGlobe } from './OpsGlobe'
+import { OrbitalAssetLayer, buildOrbitalVideoAssets } from './OrbitalAssetLayer'
 import { zoneTransforms } from './zones'
 
 function resolvePresentation(
@@ -53,11 +58,15 @@ function isLayoutIntent(value: string): value is LayoutIntent {
 }
 
 export function OpsScene() {
+  const [activeOrbitalAssetId, setActiveOrbitalAssetId] = useState<string>()
   const opsState = useOpsStore()
   const {
     layoutIntent,
     activeFilter,
     selectedRegionId,
+    selectedEarthVideoAnchorId,
+    globeFocus,
+    contextualVideoPinned,
     selectedPanelId,
     regions,
     tracks,
@@ -68,6 +77,8 @@ export function OpsScene() {
     focusedPanelId,
     selectTrack,
     selectRegion,
+    setContextualVideoPinned,
+    activateEarthVideoAnchor,
     cycleFilter,
     setTimelineWindow,
     setLayoutIntent,
@@ -85,6 +96,16 @@ export function OpsScene() {
   )
   const visibleTracks = useMemo(() => selectVisibleTracks(opsState), [opsState])
   const visibleAlerts = useMemo(() => selectVisibleAlerts(opsState), [opsState])
+  const globeAnchors = useMemo(() => selectEarthVideoAnchorRegistry(opsState), [opsState])
+  const orbitalAssets = useMemo(() => buildOrbitalVideoAssets(), [])
+  const activeEarthVideoAnchor = useMemo(
+    () => selectActiveEarthVideoAnchor(opsState),
+    [opsState],
+  )
+  const activeOrbitalAsset = useMemo(
+    () => orbitalAssets.find((asset) => asset.id === activeOrbitalAssetId),
+    [activeOrbitalAssetId, orbitalAssets],
+  )
   const recommendations = useMemo(
     () => selectSelectedRecommendations(opsState),
     [opsState],
@@ -100,10 +121,96 @@ export function OpsScene() {
     [events, selectedTrack.id, selectedTrack.regionId],
   )
   const layoutSpec = useMemo(() => buildLayoutSpec(layoutIntent), [layoutIntent])
-  const visibleTrackIds = useMemo(
-    () => new Set(visibleTracks.map((track) => track.id)),
-    [visibleTracks],
-  )
+  const activeContextSourceType =
+    activeOrbitalAsset?.sourceType ?? activeEarthVideoAnchor?.sourceType ?? 'mock'
+  const activeContextTitle =
+    activeOrbitalAsset?.label ?? activeEarthVideoAnchor?.label ?? 'Awaiting Anchor Selection'
+  const activeContextLocation =
+    activeOrbitalAsset != null
+      ? `${activeOrbitalAsset.assetType.replace('_', ' ')} orbit`
+      : activeEarthVideoAnchor != null
+        ? `${activeEarthVideoAnchor.city ?? activeEarthVideoAnchor.label}, ${activeEarthVideoAnchor.country ?? activeEarthVideoAnchor.region}`
+        : 'Earth and orbital registry'
+  const activeContextCoordinates =
+    activeOrbitalAsset != null
+      ? `INC ${activeOrbitalAsset.inclinationDeg.toFixed(1)}° / RAAN ${activeOrbitalAsset.rightAscensionDeg.toFixed(0)}°`
+      : activeEarthVideoAnchor != null
+        ? `${Math.abs(activeEarthVideoAnchor.lat).toFixed(3)}${activeEarthVideoAnchor.lat >= 0 ? 'N' : 'S'} / ${Math.abs(activeEarthVideoAnchor.lon).toFixed(3)}${activeEarthVideoAnchor.lon >= 0 ? 'E' : 'W'}`
+        : 'Select a globe anchor or orbiting asset to inspect contextual feed metadata.'
+  const activeContextSummary =
+    activeOrbitalAsset?.summary ??
+    (activeEarthVideoAnchor != null
+      ? `Context-bound ${activeEarthVideoAnchor.sourceType} feed for ${activeEarthVideoAnchor.region}. Tags: ${activeEarthVideoAnchor.tags.join(', ')}.`
+      : 'Point at a globe anchor to pin a contextual feed card near the globe. Orbital assets and dwell-triggered focus layer into the same panel shell.')
+  const activeContextTags =
+    activeOrbitalAsset?.tags ?? activeEarthVideoAnchor?.tags ?? ['registry', 'focus']
+  const contextualTone =
+    activeOrbitalAsset?.feedClass === 'mission-stream'
+      ? 'warning'
+      : activeOrbitalAsset?.feedClass === 'asset-adjacent'
+        ? 'positive'
+        : activeContextSourceType === 'youtube'
+          ? 'warning'
+          : activeContextSourceType === 'webcam'
+            ? 'positive'
+            : 'info'
+  const contextualFocused = focusedPanelId === 'contextual-video'
+  const contextualPlacement = panelPlacements['contextual-video']
+  const contextualHasManualPlacement = contextualPlacement != null
+  const contextualFocusState = contextualVideoPinned || activeOrbitalAsset != null ? 'pinned' : 'passive'
+  const contextualSubtitle =
+    activeOrbitalAsset != null
+      ? `${activeOrbitalAsset.shortLabel}  |  ${activeOrbitalAsset.feedClass}`
+      : activeEarthVideoAnchor != null
+        ? `${activeEarthVideoAnchor.city ?? activeEarthVideoAnchor.label}  |  ${activeEarthVideoAnchor.region}`
+        : globeFocus.candidateAnchorId != null
+          ? `Focus candidate  |  ${globeFocus.candidateAnchorIds.length} anchors in cone`
+          : 'Select an earth or orbital anchor'
+  const contextualActions: PanelAction[] = [
+    {
+      id: 'pin',
+      label: contextualVideoPinned || activeOrbitalAsset != null ? 'Pinned' : 'Pin',
+      active: contextualVideoPinned || activeOrbitalAsset != null,
+      tone: 'positive',
+    },
+    {
+      id: 'focus',
+      label: contextualFocused ? 'Close' : 'Focus',
+      active: contextualFocused,
+      tone: 'info',
+    },
+    {
+      id: 'dock',
+      label: contextualHasManualPlacement ? 'Reset' : 'Docked',
+      active: !contextualHasManualPlacement,
+      tone: 'warning',
+    },
+  ]
+
+  useEffect(() => {
+    if (activeEarthVideoAnchor == null) {
+      return
+    }
+
+    const syncedRegionId = resolveAnchorRegionId(activeEarthVideoAnchor)
+
+    if (syncedRegionId != null && syncedRegionId !== selectedRegionId) {
+      selectRegion(syncedRegionId)
+    }
+
+    const syncedTrackId = resolveAnchorTrackId(activeEarthVideoAnchor, tracks)
+
+    if (syncedTrackId != null && syncedTrackId !== selectedTrack.id) {
+      selectTrack(syncedTrackId)
+    }
+  }, [
+    activeEarthVideoAnchor,
+    selectedRegionId,
+    selectedTrack.id,
+    selectRegion,
+    selectTrack,
+    tracks,
+  ])
 
   return (
     <group
@@ -116,15 +223,102 @@ export function OpsScene() {
       <EnvironmentShell />
       <DebugBeacon />
 
-      <OpsTable
-        regions={regions}
-        tracks={tracks}
-        selectedTrackId={selectedTrack.id}
-        selectedRegionId={selectedRegionId}
-        visibleTrackIds={visibleTrackIds}
-        onSelectTrack={selectTrack}
-        onSelectRegion={selectRegion}
+      <OpsGlobe
+        anchors={globeAnchors}
+        selectedAnchorId={selectedEarthVideoAnchorId}
+        onSelectAnchor={(anchorId) => {
+          setActiveOrbitalAssetId(undefined)
+          setContextualVideoPinned(true)
+          activateEarthVideoAnchor(anchorId)
+          setSelectedPanel('contextual-video')
+        }}
       />
+      <OrbitalAssetLayer
+        assets={orbitalAssets}
+        activeAssetId={activeOrbitalAssetId}
+        onSelectAsset={(assetId) => {
+          setActiveOrbitalAssetId(assetId)
+          setContextualVideoPinned(true)
+          activateEarthVideoAnchor(undefined)
+          setSelectedPanel('contextual-video')
+        }}
+      />
+
+      <DockablePanelFrame
+        key="contextual-video"
+        title="Contextual Live Video"
+        subtitle={contextualSubtitle}
+        width={2.24}
+        height={2.42}
+        tone={
+          activeOrbitalAsset?.feedClass === 'mission-stream'
+            ? 'warning'
+            : activeOrbitalAsset?.feedClass === 'asset-adjacent'
+              ? 'positive'
+              : activeEarthVideoAnchor?.sourceType === 'mock'
+                ? 'info'
+                : activeEarthVideoAnchor?.sourceType === 'youtube'
+                  ? 'warning'
+                  : 'positive'
+        }
+        selected={selectedPanelId === 'contextual-video'}
+        focused={contextualFocused}
+        actions={contextualActions}
+        position={contextualPlacement?.position ?? [1.18, 1.18, 0.42]}
+        rotation={contextualPlacement?.rotation ?? [0, -0.24, 0]}
+        panelScale={contextualPlacement?.scale ?? 1}
+        onSelect={() => {
+          setSelectedPanel('contextual-video')
+        }}
+        onPlacementChange={(nextPlacement) => {
+          setPanelPlacement('contextual-video', nextPlacement)
+        }}
+        onAction={(actionId) => {
+          if (actionId === 'pin') {
+            const nextPinned = !(contextualVideoPinned || activeOrbitalAsset != null)
+
+            setContextualVideoPinned(nextPinned)
+
+            if (!nextPinned && activeOrbitalAsset != null) {
+              setActiveOrbitalAssetId(undefined)
+            }
+
+            return
+          }
+
+          if (actionId === 'focus') {
+            togglePanelFocus('contextual-video')
+            return
+          }
+
+          if (actionId === 'dock' && contextualHasManualPlacement) {
+            resetPanelPlacement('contextual-video')
+          }
+        }}
+      >
+        <ContextualVideoPanel
+          title={activeContextTitle}
+          source={
+            activeOrbitalAsset?.feedClass ?? activeEarthVideoAnchor?.sourceType ?? 'mock'
+          }
+          location={activeContextLocation}
+          coordinates={activeContextCoordinates}
+          summary={activeContextSummary}
+          sourceType={activeContextSourceType}
+          live={activeOrbitalAsset != null || activeEarthVideoAnchor != null}
+          available={
+            activeOrbitalAsset != null
+              ? activeOrbitalAsset.sourceUrl.length > 0
+              : activeEarthVideoAnchor != null && activeEarthVideoAnchor.sourceUrl.length > 0
+          }
+          width={1.88}
+          surfaceHeight={0.84}
+          tone={contextualTone}
+          focusState={contextualFocusState}
+          timestampLabel={new Date().toISOString().slice(11, 19) + 'Z'}
+          tags={activeContextTags}
+        />
+      </DockablePanelFrame>
 
       {layoutSpec.panels.map((panel) => {
         const focused = focusedPanelId === panel.id

@@ -11,7 +11,7 @@ import { opsColorTokens, toneHex, type OpsTone } from '../../lib/colors'
 import { clamp, lerp } from '../../lib/math'
 import { xrStore } from '../../xr/xrStore'
 
-export type PanelActionId = 'focus' | 'dock' | 'cycle-mode'
+export type PanelActionId = 'focus' | 'dock' | 'cycle-mode' | 'pin'
 
 export interface PanelAction {
   id: PanelActionId

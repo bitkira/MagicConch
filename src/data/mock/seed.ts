@@ -8,6 +8,7 @@ import type {
   Track,
   TrackSnapshot,
 } from '../types'
+import { buildEarthVideoAnchors } from './earthVideoAnchors'
 
 const seedNow = Date.now()
 
@@ -67,6 +68,7 @@ function track(
 }
 
 export function buildSeedState(): SeedState {
+  const earthVideoAnchors = buildEarthVideoAnchors()
   const regions: Region[] = [
     {
       id: 'ridge',
@@ -311,5 +313,6 @@ export function buildSeedState(): SeedState {
     alerts,
     agents,
     recommendations,
+    earthVideoAnchors,
   }
 }

@@ -6,6 +6,7 @@ import { clamp, cycleInList, wrap } from '../lib/math'
 import { buildSeedState } from './mock/seed'
 import type {
   Alert,
+  GlobeFocusSignal,
   OpsEvent,
   PanelPlacement,
   OpsState,
@@ -20,6 +21,12 @@ const defaultPanelPlacement: PanelPlacement = {
   position: [0, 0, 0],
   rotation: [0, 0, 0],
   scale: 1,
+}
+
+const defaultGlobeFocus: GlobeFocusSignal = {
+  point: undefined,
+  candidateAnchorId: undefined,
+  candidateAnchorIds: [],
 }
 
 function isDefaultPlacement(placement: PanelPlacement) {
@@ -44,6 +51,26 @@ function updatePanelPlacement(
     ...panelPlacements,
     [panelId]: placement,
   }
+}
+
+function sameGlobeFocus(left: GlobeFocusSignal, right: GlobeFocusSignal) {
+  if (left.candidateAnchorId !== right.candidateAnchorId) {
+    return false
+  }
+
+  if (left.candidateAnchorIds.length !== right.candidateAnchorIds.length) {
+    return false
+  }
+
+  if (
+    left.point?.[0] !== right.point?.[0] ||
+    left.point?.[1] !== right.point?.[1] ||
+    left.point?.[2] !== right.point?.[2]
+  ) {
+    return false
+  }
+
+  return left.candidateAnchorIds.every((anchorId, index) => anchorId === right.candidateAnchorIds[index])
 }
 
 function advanceTrack(track: Track, index: number, tick: number, now: number): Track {
@@ -174,6 +201,10 @@ export const useOpsStore = create<OpsState>((set) => ({
   timelineWindow: '1h',
   selectedTrackId: seed.tracks[0].id,
   selectedRegionId: seed.tracks[0].regionId,
+  selectedEarthVideoAnchorId: undefined,
+  activeEarthVideoAnchorId: undefined,
+  globeFocus: defaultGlobeFocus,
+  contextualVideoPinned: false,
   selectedPanelId: undefined,
   panelZones: {},
   panelPlacements: {},
@@ -191,6 +222,33 @@ export const useOpsStore = create<OpsState>((set) => ({
       }
     }),
   selectRegion: (selectedRegionId) => set({ selectedRegionId }),
+  selectEarthVideoAnchor: (selectedEarthVideoAnchorId) =>
+    set((state) => ({
+      selectedEarthVideoAnchorId: state.earthVideoAnchors.some(
+        (anchor) => anchor.id === selectedEarthVideoAnchorId,
+      )
+        ? selectedEarthVideoAnchorId
+        : undefined,
+    })),
+  activateEarthVideoAnchor: (activeEarthVideoAnchorId, options) =>
+    set((state) => {
+      const anchorExists = state.earthVideoAnchors.some(
+        (anchor) => anchor.id === activeEarthVideoAnchorId,
+      )
+      const syncSelected = options?.syncSelected ?? true
+
+      return {
+        activeEarthVideoAnchorId: anchorExists ? activeEarthVideoAnchorId : undefined,
+        selectedEarthVideoAnchorId: syncSelected
+          ? anchorExists
+            ? activeEarthVideoAnchorId
+            : undefined
+          : state.selectedEarthVideoAnchorId,
+      }
+    }),
+  setGlobeFocus: (globeFocus) =>
+    set((state) => (sameGlobeFocus(state.globeFocus, globeFocus) ? state : { globeFocus })),
+  setContextualVideoPinned: (contextualVideoPinned) => set({ contextualVideoPinned }),
   setSelectedPanel: (selectedPanelId) => set({ selectedPanelId }),
   setFilter: (activeFilter) => set({ activeFilter }),
   cycleFilter: () =>
@@ -270,6 +328,26 @@ export function selectSelectedTrack(state: OpsState) {
 
 export function selectSelectedRegion(state: OpsState): Region | undefined {
   return state.regions.find((region) => region.id === state.selectedRegionId)
+}
+
+export function selectEarthVideoAnchorById(state: OpsState, anchorId?: string) {
+  if (anchorId == null) {
+    return undefined
+  }
+
+  return state.earthVideoAnchors.find((anchor) => anchor.id === anchorId)
+}
+
+export function selectSelectedEarthVideoAnchor(state: OpsState) {
+  return selectEarthVideoAnchorById(state, state.selectedEarthVideoAnchorId)
+}
+
+export function selectActiveEarthVideoAnchor(state: OpsState) {
+  return selectEarthVideoAnchorById(state, state.activeEarthVideoAnchorId)
+}
+
+export function selectEarthVideoAnchorRegistry(state: OpsState) {
+  return [...state.earthVideoAnchors].sort((left, right) => right.priority - left.priority)
 }
 
 export function selectVisibleTracks(state: OpsState) {
